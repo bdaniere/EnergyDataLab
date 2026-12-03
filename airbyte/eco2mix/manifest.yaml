@@ -1,0 +1,108 @@
+version: 7.28.2
+type: DeclarativeSource
+
+check:
+  type: CheckStream
+  stream_names:
+    - eco2mix_national_recent
+
+streams:
+  - type: DeclarativeStream
+    name: eco2mix_national_recent
+    primary_key:
+      - date_heure
+    retriever:
+      type: SimpleRetriever
+      requester:
+        type: HttpRequester
+        url_base: https://odre.opendatasoft.com/api/explore/v2.1/
+        path: catalog/datasets/eco2mix-national-tr/records
+        http_method: GET
+        request_parameters:
+          select: perimetre,nature,date_heure,consommation,prevision_j1,prevision_j,fioul,charbon,gaz,nucleaire,eolien,solaire,hydraulique,pompage,bioenergies,ech_physiques,taux_co2
+          where: >-
+            date_heure >= '{{ (str_to_datetime(stream_slice["window_end"]) - duration("P30D")).strftime("%Y-%m-%dT00:00:00Z") }}'
+            AND date_heure < '{{ stream_slice["window_end"] }}T00:00:00Z'
+          order_by: date_heure asc
+      partition_router:
+        type: ListPartitionRouter
+        cursor_field: window_end
+        # Freeze the UTC date for all pages, even if the sync crosses midnight.
+        values: "{{ [now_utc().strftime('%Y-%m-%d')] }}"
+      paginator:
+        type: DefaultPaginator
+        pagination_strategy:
+          type: OffsetIncrement
+          page_size: "{{ config['limit'] }}"
+        page_size_option:
+          type: RequestOption
+          inject_into: request_parameter
+          field_name: limit
+        page_token_option:
+          type: RequestOption
+          inject_into: request_parameter
+          field_name: offset
+      record_selector:
+        type: RecordSelector
+        extractor:
+          type: DpathExtractor
+          field_path:
+            - results
+    schema_loader:
+      type: InlineSchemaLoader
+      schema:
+        $schema: http://json-schema.org/draft-07/schema#
+        type: object
+        additionalProperties: true
+        properties:
+          perimetre:
+            type: [string, "null"]
+          nature:
+            type: [string, "null"]
+          date_heure:
+            type: [string, "null"]
+            format: date-time
+          consommation:
+            type: [integer, "null"]
+          prevision_j1:
+            type: [integer, "null"]
+          prevision_j:
+            type: [integer, "null"]
+          fioul:
+            type: [integer, "null"]
+          charbon:
+            type: [integer, "null"]
+          gaz:
+            type: [integer, "null"]
+          nucleaire:
+            type: [integer, "null"]
+          eolien:
+            type: [integer, "null"]
+          solaire:
+            type: [integer, "null"]
+          hydraulique:
+            type: [integer, "null"]
+          pompage:
+            type: [integer, "null"]
+          bioenergies:
+            type: [integer, "null"]
+          ech_physiques:
+            type: [integer, "null"]
+          taux_co2:
+            type: [integer, "null"]
+
+spec:
+  type: Spec
+  connection_specification:
+    $schema: http://json-schema.org/draft-07/schema#
+    type: object
+    required:
+      - limit
+    properties:
+      limit:
+        type: string
+        title: Nombre de lignes par page
+        description: Taille des pages API, entre 1 et 100 ; toutes les pages des 30 journées complètes précédentes en UTC sont récupérées. Utiliser 100 pour limiter les appels.
+        pattern: "^(?:[1-9]|[1-9][0-9]|100)$"
+        default: "100"
+    additionalProperties: true
