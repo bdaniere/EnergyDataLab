@@ -1,0 +1,134 @@
+version: 2
+
+models:
+  - name: eco2mix_national_30j
+    description: >
+      Latest Airbyte version of each national eco2mix measurement during the
+      last 30 complete UTC days. The source remains available in Bronze.
+    columns:
+      - name: date_heure
+        description: "Measurement timestamp in UTC."
+        data_tests:
+          - not_null
+          - unique
+
+  - name: eco2mix_national_horaire
+    description: >
+      National eco2mix measurements grouped by UTC hour. Each mean is null
+      unless the four expected quarter-hours and all four values for that
+      metric are present. All 720 hours are retained, including hours with no
+      measurements. Per-metric counts expose missing values. The CO2 rate is a
+      time average, not a production-weighted emissions intensity.
+    columns:
+      - name: date_heure
+        description: "Start of the UTC hour."
+        data_tests:
+          - not_null
+          - unique
+      - name: nb_quarts_heure
+        description: "Number of deduplicated source measurements in the hour."
+      - name: nb_quarts_heure_valides
+        description: "Number of measurements aligned to an expected quarter-hour."
+
+  - name: open_meteo_lyon_horaire
+    description: >
+      Hourly modelled weather for the Open-Meteo grid cell near Lyon. Parallel
+      arrays from the latest raw snapshot are expanded in UTC; missing weather
+      values remain null. These data are not national weather observations.
+    columns:
+      - name: date_heure
+        description: "Start of the UTC hour."
+        data_tests:
+          - not_null
+          - unique
+      - name: latitude_grille
+        description: "Latitude of the grid cell returned by Open-Meteo."
+      - name: longitude_grille
+        description: "Longitude of the grid cell returned by Open-Meteo."
+      - name: temperature_c
+        description: "Modelled air temperature at two metres, in degrees Celsius."
+      - name: vent_kmh
+        description: "Modelled wind speed at ten metres, in kilometres per hour."
+      - name: rayonnement_w_m2
+        description: "Modelled shortwave radiation at the surface, in watts per square metre."
+
+unit_tests:
+  - name: open_meteo_hourly_array_alignment
+    description: "Expand aligned weather arrays while retaining missing measurements."
+    model: open_meteo_lyon_horaire
+    given:
+      - input: source('bronze', 'open_meteo_lyon_raw')
+        format: sql
+        rows: |
+          select
+            45.8 as latitude,
+            4.83 as longitude,
+            0 as utc_offset_seconds,
+            parse_json('{"time":["2026-01-01T00:00","2026-01-01T01:00"],"temperature_2m":[3.5,null],"wind_speed_10m":[4.1,5.2],"shortwave_radiation":[0,10]}') as hourly
+    expect:
+      rows:
+        - {date_heure: '2026-01-01 00:00:00+00', latitude_grille: 45.8, longitude_grille: 4.83, temperature_c: 3.5, vent_kmh: 4.1, rayonnement_w_m2: 0}
+        - {date_heure: '2026-01-01 01:00:00+00', latitude_grille: 45.8, longitude_grille: 4.83, temperature_c: null, vent_kmh: 5.2, rayonnement_w_m2: 10}
+
+  - name: eco2mix_hourly_complete_and_null_values
+    description: "Average four values but keep a metric with a missing value null."
+    model: eco2mix_national_horaire
+    overrides:
+      macros:
+        last_30_complete_utc_hours: "select timestamp('2026-01-01 00:00:00+00') as hour_start"
+    given:
+      - input: ref('eco2mix_national_30j')
+        rows:
+          - {date_heure: '2026-01-01 00:00:00+00', consommation: 100, gaz: 10}
+          - {date_heure: '2026-01-01 00:15:00+00', consommation: 200, gaz: 20}
+          - {date_heure: '2026-01-01 00:30:00+00', consommation: 300, gaz: null}
+          - {date_heure: '2026-01-01 00:45:00+00', consommation: 400, gaz: 40}
+    expect:
+      rows:
+        - {date_heure: '2026-01-01 00:00:00+00', nb_quarts_heure: 4, nb_quarts_heure_valides: 4, nb_mesures_consommation: 4, consommation_moyenne: 250, nb_mesures_gaz: 3, gaz_moyenne: null}
+
+  - name: eco2mix_hourly_incomplete_hour
+    description: "Retain an incomplete hour but do not calculate partial means."
+    model: eco2mix_national_horaire
+    overrides:
+      macros:
+        last_30_complete_utc_hours: "select timestamp('2026-01-01 00:00:00+00') as hour_start"
+    given:
+      - input: ref('eco2mix_national_30j')
+        rows:
+          - {date_heure: '2026-01-01 00:00:00+00', consommation: 100}
+          - {date_heure: '2026-01-01 00:15:00+00', consommation: 200}
+          - {date_heure: '2026-01-01 00:30:00+00', consommation: 300}
+    expect:
+      rows:
+        - {date_heure: '2026-01-01 00:00:00+00', nb_quarts_heure: 3, nb_quarts_heure_valides: 3, nb_mesures_consommation: 3, consommation_moyenne: null}
+
+  - name: eco2mix_hourly_invalid_quarter
+    description: "Reject partial averages when a measurement is off the quarter-hour grid."
+    model: eco2mix_national_horaire
+    overrides:
+      macros:
+        last_30_complete_utc_hours: "select timestamp('2026-01-01 00:00:00+00') as hour_start"
+    given:
+      - input: ref('eco2mix_national_30j')
+        rows:
+          - {date_heure: '2026-01-01 00:00:00+00', consommation: 100}
+          - {date_heure: '2026-01-01 00:15:00+00', consommation: 200}
+          - {date_heure: '2026-01-01 00:30:00+00', consommation: 300}
+          - {date_heure: '2026-01-01 00:46:00+00', consommation: 400}
+    expect:
+      rows:
+        - {date_heure: '2026-01-01 00:00:00+00', nb_quarts_heure: 4, nb_quarts_heure_valides: 3, nb_mesures_consommation: 4, consommation_moyenne: null}
+
+  - name: eco2mix_hourly_missing_hour
+    description: "Retain an hour with no source measurements and null means."
+    model: eco2mix_national_horaire
+    overrides:
+      macros:
+        last_30_complete_utc_hours: "select timestamp('2026-01-01 00:00:00+00') as hour_start"
+    given:
+      - input: ref('eco2mix_national_30j')
+        rows: []
+    expect:
+      rows:
+        - {date_heure: '2026-01-01 00:00:00+00', nb_quarts_heure: 0, nb_quarts_heure_valides: 0, nb_mesures_consommation: 0, consommation_moyenne: null}
