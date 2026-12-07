@@ -38,9 +38,10 @@ existant, conservée hors du dépôt. Ne pas copier le contenu de la clé dans
 un fichier versionné, la partager, ni l'afficher dans les logs. La clé est
 montée en lecture seule uniquement dans le conteneur dbt.
 
-Renseigner `DBT_BIGQUERY_PROJECT` et `DBT_BIGQUERY_DATASET` dans `infra/.env` :
-ces valeurs sont obligatoires et propres à chaque utilisateur. Le paramètre
-`DBT_BIGQUERY_LOCATION` est également configurable. Adapter aussi
+Renseigner `DBT_BIGQUERY_PROJECT`, `DBT_BIGQUERY_DATASET` et
+`DBT_BIGQUERY_RAW_DATASET` dans `infra/.env` : ces valeurs sont obligatoires
+et propres à chaque utilisateur. Le paramètre `DBT_BIGQUERY_LOCATION` est
+également configurable. Adapter aussi
 `DBT_UID` et `DBT_GID` aux résultats de `id -u` et `id -g` : ces identifiants
 évitent que les fichiers générés par dbt appartiennent à root. Le fichier
 `infra/.env` est ignoré par Git ; le modèle est destiné à être versionné.
@@ -73,6 +74,18 @@ et les limites Sandbox avant de l'exécuter. Ne pas activer la facturation.
 Si le dataset cible n'existe pas, le créer dans la région configurée avec les
 droits appropriés avant de construire des modèles ; aucune ressource BigQuery
 n'est créée par ce dépôt à l'installation.
+
+Après synchronisation Airbyte, lancer les tests des sources brutes :
+
+```bash
+./scripts/dbt-compose.sh run --rm dbt test
+```
+
+Ils vérifient notamment que la table éCO2mix n'est pas vide et que l'instantané
+météo contient 720 heures UTC distinctes et des tableaux de même longueur.
+Les mesures météo manquantes restent autorisées. Ces tests exécutent des
+requêtes BigQuery et consomment du quota ; les contrôles des futures vues
+seront ajoutés avec leurs modèles.
 
 Les modèles seront matérialisés en vues par défaut. Le Sandbox interdit
 notamment les opérations DML comme `MERGE` et `DELETE` : la compatibilité
