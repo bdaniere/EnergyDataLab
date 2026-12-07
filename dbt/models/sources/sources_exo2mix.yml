@@ -1,0 +1,61 @@
+version: 2
+
+sources:
+  - name: bronze
+    database: "{{ env_var('DBT_BIGQUERY_PROJECT') }}"
+    schema: "{{ env_var('DBT_BIGQUERY_RAW_DATASET') }}"
+    tables:
+      - name: eco2mix_national_incremental
+        description: >
+          Raw national electricity data from the real-time RTE eco2mix dataset,
+          ingested incrementally by Airbyte. The three-day lookback can create
+          multiple versions of the same measurement.
+        columns:
+          - name: perimetre
+            description: "Geographical scope of the dataset: France."
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ["France"]
+          - name: nature
+            description: "Category of the data, such as real-time data."
+          - name: date_heure
+            description: "Measurement timestamp, also used as the Airbyte incremental cursor."
+            data_tests:
+              - not_null
+          - name: consommation
+            description: "Electricity consumption in MW, based on real-time measurements and estimates."
+          - name: prevision_j1
+            description: "Electricity consumption forecast made on the previous day, in MW."
+          - name: prevision_j
+            description: "Electricity consumption forecast updated on the same day, in MW."
+          - name: fioul
+            description: "Electric power generated from fuel oil, in MW."
+          - name: charbon
+            description: "Electric power generated from coal, in MW."
+          - name: gaz
+            description: "Electric power generated from gas, in MW."
+          - name: nucleaire
+            description: "Electric power generated from nuclear power, in MW."
+          - name: eolien
+            description: "Electric power generated from wind power, in MW."
+          - name: solaire
+            description: "Electric power generated from solar power, in MW."
+          - name: hydraulique
+            description: "Electric power generated from hydropower, in MW."
+          - name: pompage
+            description: "Power consumed by pumped-storage stations, in MW."
+          - name: bioenergies
+            description: "Electric power generated from bioenergy, in MW."
+          - name: ech_physiques
+            description: "Net physical cross-border exchanges in MW; positive for imports and negative for exports."
+          - name: taux_co2
+            description: "Estimated CO2 emissions from electricity generation in France, in g/kWh."
+          - name: _airbyte_extracted_at
+            description: "Airbyte extraction timestamp, used to identify the latest version of a measurement."
+            data_tests:
+              - not_null
+          - name: _airbyte_raw_id
+            description: "Airbyte record identifier, used to break extraction timestamp ties."
+            data_tests:
+              - not_null

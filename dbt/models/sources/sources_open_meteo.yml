@@ -1,0 +1,59 @@
+version: 2
+
+sources:
+  - name: bronze
+    database: "{{ env_var('DBT_BIGQUERY_PROJECT') }}"
+    schema: "{{ env_var('DBT_BIGQUERY_RAW_DATASET') }}"
+    tables:
+      - name: open_meteo_lyon_raw
+        description: >
+          Raw Open-Meteo historical weather response for a grid cell near Lyon.
+          Airbyte replaces the snapshot on each full refresh. It covers the
+          30 complete UTC days before the request; values are modelled weather
+          data, not station observations or national measurements.
+        columns:
+          - name: latitude
+            description: "Latitude of the grid cell returned by Open-Meteo."
+          - name: longitude
+            description: "Longitude of the grid cell returned by Open-Meteo."
+          - name: elevation
+            description: "Elevation returned by Open-Meteo, in metres."
+          - name: timezone
+            description: "Time zone name returned by Open-Meteo."
+          - name: timezone_abbreviation
+            description: "Time zone abbreviation returned by Open-Meteo."
+          - name: utc_offset_seconds
+            description: "Offset from UTC in seconds; the request uses UTC."
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: [0]
+                    quote: false
+          - name: generationtime_ms
+            description: "Time taken by Open-Meteo to generate the response, in milliseconds."
+          - name: requested_start_date
+            description: "First UTC date requested, inclusive, added by the Airbyte connector."
+            data_tests:
+              - not_null
+          - name: requested_end_date
+            description: "Last UTC date requested, inclusive, added by the Airbyte connector."
+            data_tests:
+              - not_null
+          - name: hourly_units
+            description: "JSON object containing the units of the hourly arrays."
+          - name: hourly
+            description: >
+              JSON object containing parallel hourly arrays for time, 2-metre
+              temperature, 10-metre wind speed and shortwave solar radiation.
+              Units are provided in hourly_units.
+            data_tests:
+              - not_null
+          - name: _airbyte_extracted_at
+            description: "Timestamp when Airbyte extracted the response."
+            data_tests:
+              - not_null
+          - name: _airbyte_raw_id
+            description: "Airbyte identifier for the extracted response."
+            data_tests:
+              - not_null
