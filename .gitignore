@@ -2,10 +2,12 @@
 /.env.*
 !.env.example
 /infra/.env
-/infra/.env.*
-!/infra/.env.example
 /secrets/
 *.service-account.json
+
+# Python
+__pycache__/
+*.py[cod]
 
 # dbt
 /dbt/target/

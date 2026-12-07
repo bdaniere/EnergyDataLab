@@ -1,0 +1,31 @@
+name: energydatalab-dbt
+
+services:
+  dbt:
+    build:
+      context: ./dbt
+    image: energydatalab-dbt:1.12
+    env_file:
+      - .env
+    user: "${DBT_UID:-1000}:${DBT_GID:-1000}"
+    working_dir: /workspace/dbt
+    environment:
+      HOME: /tmp
+      DBT_PROFILES_DIR: /workspace/dbt
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+      DBT_BIGQUERY_PROJECT: "${DBT_BIGQUERY_PROJECT:-energydatalab}"
+      DBT_BIGQUERY_DATASET: "${DBT_BIGQUERY_DATASET:-energy_silver}"
+      DBT_BIGQUERY_LOCATION: "${DBT_BIGQUERY_LOCATION:-europe-west9}"
+    volumes:
+      - type: bind
+        source: ../dbt
+        target: /workspace/dbt
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${DBT_BIGQUERY_KEYFILE:-../secrets/bigquery-key.json}"
+        target: /run/secrets/bigquery-key.json
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["--version"]
