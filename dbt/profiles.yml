@@ -1,0 +1,11 @@
+energy_data_lab:
+  target: dev
+  outputs:
+    dev:
+      type: bigquery
+      method: service-account
+      project: "{{ env_var('DBT_BIGQUERY_PROJECT') }}"
+      dataset: "{{ env_var('DBT_BIGQUERY_DATASET') }}"
+      location: "{{ env_var('DBT_BIGQUERY_LOCATION') }}"
+      keyfile: /run/secrets/bigquery-key.json
+      threads: 1

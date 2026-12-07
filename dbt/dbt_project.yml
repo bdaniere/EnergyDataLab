@@ -1,0 +1,8 @@
+name: energy_data_lab
+version: 1.0.0
+config-version: 2
+
+profile: energy_data_lab
+
+model-paths: ["models"]
+test-paths: ["tests"]
