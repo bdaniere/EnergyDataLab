@@ -3,3 +3,8 @@
 !.env.example
 /secrets/
 *.service-account.json
+
+# dbt
+/dbt/target/
+/dbt/logs/
+/dbt/dbt_packages/
