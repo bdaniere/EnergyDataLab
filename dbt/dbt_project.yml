@@ -11,3 +11,6 @@ models:
   energy_data_lab:
     silver:
       +materialized: view
+    gold:
+      +materialized: view
+      +schema: "{{ env_var('DBT_BIGQUERY_GOLD_DATASET') }}"

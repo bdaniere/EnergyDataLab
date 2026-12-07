@@ -23,9 +23,9 @@ commités.
 
 Le service `dbt` de [Docker Compose](infra/docker-compose.yml) est exécuté
 à la demande ; il ne remplace ni ne démarre Airbyte. Le projet dbt est dans
-[dbt/](dbt/) : les vues Silver ciblent le dataset configuré dans
-`DBT_BIGQUERY_DATASET`, tandis que les données chargées par Airbyte restent
-dans le dataset Bronze.
+[dbt/](dbt/) : les vues Silver et Gold ciblent respectivement les datasets
+configurés dans `DBT_BIGQUERY_DATASET` et `DBT_BIGQUERY_GOLD_DATASET`, tandis
+que les données chargées par Airbyte restent dans le dataset Bronze.
 
 L'image locale installe dbt Core et l'adaptateur BigQuery avec `uv`, sans
 installer dbt sur la machine. Leurs versions et dépendances sont verrouillées
@@ -38,9 +38,11 @@ existant, conservée hors du dépôt. Ne pas copier le contenu de la clé dans
 un fichier versionné, la partager, ni l'afficher dans les logs. La clé est
 montée en lecture seule uniquement dans le conteneur dbt.
 
-Renseigner `DBT_BIGQUERY_PROJECT`, `DBT_BIGQUERY_DATASET` et
-`DBT_BIGQUERY_RAW_DATASET` dans `infra/.env` : ces valeurs sont obligatoires
-et propres à chaque utilisateur. Le paramètre `DBT_BIGQUERY_LOCATION` est
+Renseigner `DBT_BIGQUERY_PROJECT`, `DBT_BIGQUERY_DATASET`,
+`DBT_BIGQUERY_GOLD_DATASET` et `DBT_BIGQUERY_RAW_DATASET` dans `infra/.env` :
+ces valeurs sont obligatoires et propres à chaque utilisateur. Pour séparer
+Silver et Gold, choisir deux noms de datasets distincts, par exemple
+`energy_silver` et `energy_gold`. Le paramètre `DBT_BIGQUERY_LOCATION` est
 également configurable. Adapter aussi
 `DBT_UID` et `DBT_GID` aux résultats de `id -u` et `id -g` : ces identifiants
 évitent que les fichiers générés par dbt appartiennent à root. Le fichier
@@ -75,7 +77,7 @@ Lors de la construction des modèles, dbt peut créer le dataset cible dans la
 région configurée si le compte de service en a le droit ; sinon, le créer
 manuellement. Aucune ressource BigQuery n'est créée à l'installation.
 
-Après synchronisation Airbyte, construire les vues Silver et exécuter les
+Après synchronisation Airbyte, construire les vues Silver et Gold et exécuter les
 tests des sources et des modèles :
 
 ```bash
@@ -88,8 +90,9 @@ Pour relancer les tests sans reconstruire les vues :
 ./scripts/dbt-compose.sh run --rm dbt test
 ```
 
-Les tests SQL sont organisés dans [tests/bronze](dbt/tests/bronze/) et
-[tests/silver](dbt/tests/silver/). Pour ne lancer que les fichiers SQL Bronze :
+Les tests SQL sont organisés dans [tests/bronze](dbt/tests/bronze/),
+[tests/silver](dbt/tests/silver/) et [tests/gold](dbt/tests/gold/).
+Pour ne lancer que les fichiers SQL Bronze :
 
 ```bash
 ./scripts/dbt-compose.sh run --rm dbt test --select path:tests/bronze
@@ -116,7 +119,31 @@ La fenêtre éCO2mix évolue selon la date UTC courante ; la météo couvre les
 30 jours complets précédant sa dernière synchronisation. Les deux fenêtres
 peuvent donc différer si les synchronisations ne sont pas à jour.
 
-Les modèles Silver sont matérialisés en vues. Le Sandbox impose une expiration
+La vue [consommation_nationale_meteo_lyon](dbt/models/gold/consommation_nationale_meteo_lyon.sql)
+rapproche la consommation nationale moyenne en MW et la météo modélisée près
+de Lyon par heure UTC. Elle conserve les 720 heures éCO2mix, même si la
+fenêtre météo ne les couvre pas ; les heures météo hors de cette fenêtre
+ne sont pas retenues. `consommation_manquante` signale une moyenne indisponible,
+`heure_meteo_absente` une heure sans ligne météo, et les indicateurs propres
+à chaque mesure signalent aussi les valeurs nulles d'une ligne présente.
+Les compteurs éCO2mix expliquent les moyennes indisponibles. La météo de
+cette maille locale ne représente pas la France entière.
+
+La vue [mix_electrique_national_horaire](dbt/models/gold/mix_electrique_national_horaire.sql)
+présente la consommation, le taux de CO₂ et les productions horaires moyennes
+des huit filières éCO2mix. Elle calcule leur total en MW et la part de chaque
+filière dans ce total, en pourcentage. Le pompage et les échanges physiques
+sont exclus du total : ce ne sont pas des filières de production. Une moyenne
+manquante rend le total et toutes les parts nuls ; si le total vaut zéro,
+seules les parts sont nulles. Les indicateurs et compteurs signalent les
+mesures manquantes. Les moyennes en MW ne sont pas des volumes en MWh.
+
+Les modèles Silver et Gold sont matérialisés en vues dans leurs datasets
+respectifs. La macro [generate_schema_name](dbt/macros/generate_schema_name.sql)
+utilise le nom Gold configuré tel quel, sans le préfixe du dataset Silver
+que dbt ajouterait par défaut. Lors du changement de dataset, dbt ne supprime
+pas les anciennes vues Gold éventuellement créées dans Silver.
+Le Sandbox impose une expiration
 aux ressources : vérifier celle des vues créées dans BigQuery. Il interdit
 notamment les opérations DML comme `MERGE` et `DELETE` : la compatibilité
 des matérialisations et de leur SQL généré devra être vérifiée avant usage.
