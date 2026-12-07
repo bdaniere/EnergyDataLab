@@ -13,8 +13,8 @@ services:
       HOME: /tmp
       DBT_PROFILES_DIR: /workspace/dbt
       DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
-      DBT_BIGQUERY_PROJECT: "${DBT_BIGQUERY_PROJECT:-energydatalab}"
-      DBT_BIGQUERY_DATASET: "${DBT_BIGQUERY_DATASET:-energy_silver}"
+      DBT_BIGQUERY_PROJECT: "${DBT_BIGQUERY_PROJECT:?Set DBT_BIGQUERY_PROJECT in infra/.env}"
+      DBT_BIGQUERY_DATASET: "${DBT_BIGQUERY_DATASET:?Set DBT_BIGQUERY_DATASET in infra/.env}"
       DBT_BIGQUERY_LOCATION: "${DBT_BIGQUERY_LOCATION:-europe-west9}"
     volumes:
       - type: bind

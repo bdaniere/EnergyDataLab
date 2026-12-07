@@ -1,8 +1,8 @@
 # EnergyDataLab
 
 Laboratoire d'apprentissage du Data Engineering appliqué aux données
-énergétiques européennes. Cette première étape se concentre sur Airbyte et
-BigQuery ; Kafka, dbt et les autres composants viendront plus tard.
+énergétiques européennes. Cette première étape utilise Airbyte, BigQuery
+et dbt Core ; Kafka et les autres composants viendront plus tard.
 
 ## Démarrer
 
@@ -18,6 +18,67 @@ Airbyte et BigQuery sont des services distincts : Docker héberge Airbyte
 localement, pas BigQuery. La configuration et les identifiants du projet
 Google restent propres à chaque utilisateur et ne doivent pas être
 commités.
+
+## dbt Core et BigQuery
+
+Le service `dbt` de [Docker Compose](infra/docker-compose.yml) est exécuté
+à la demande ; il ne remplace ni ne démarre Airbyte. Le projet dbt est dans
+[dbt/](dbt/) : les futures vues Silver cibleront le dataset configuré dans
+`DBT_BIGQUERY_DATASET`, tandis que les données chargées par Airbyte restent
+dans le dataset Bronze. Le projet ne contient pas encore de modèle.
+
+L'image locale installe dbt Core et l'adaptateur BigQuery avec `uv`, sans
+installer dbt sur la machine. Leurs versions et dépendances sont verrouillées
+dans [uv.lock](infra/dbt/uv.lock).
+
+Si `infra/.env` n'existe pas, copier le modèle
+[infra/.env.example](infra/.env.example) vers `infra/.env`. Indiquer dans ce
+fichier **le chemin absolu** de la clé JSON du compte de service BigQuery
+existant, conservée hors du dépôt. Ne pas copier le contenu de la clé dans
+un fichier versionné, la partager, ni l'afficher dans les logs. La clé est
+montée en lecture seule uniquement dans le conteneur dbt.
+
+Renseigner `DBT_BIGQUERY_PROJECT` et `DBT_BIGQUERY_DATASET` dans `infra/.env` :
+ces valeurs sont obligatoires et propres à chaque utilisateur. Le paramètre
+`DBT_BIGQUERY_LOCATION` est également configurable. Adapter aussi
+`DBT_UID` et `DBT_GID` aux résultats de `id -u` et `id -g` : ces identifiants
+évitent que les fichiers générés par dbt appartiennent à root. Le fichier
+`infra/.env` est ignoré par Git ; le modèle est destiné à être versionné.
+Pour l'interpolation Compose, une variable déjà exportée dans le terminal
+prend priorité sur le fichier.
+
+Depuis la racine du dépôt :
+
+```bash
+./scripts/dbt-compose.sh build dbt
+```
+
+Le script [dbt-compose.sh](scripts/dbt-compose.sh) vérifie que `infra/.env`
+existe avant d'exécuter Docker Compose. Il transmet les arguments à Compose
+et fonctionne aussi depuis un autre répertoire. Une commande Compose directe
+contourne cette vérification lors de la construction de l'image.
+
+Après modification de [pyproject.toml](infra/dbt/pyproject.toml), mettre à
+jour le verrou avec `uv lock --project infra/dbt`, puis reconstruire l'image.
+La construction vérifie que le verrou correspond au manifeste.
+
+```bash
+./scripts/dbt-compose.sh run --rm dbt --version
+./scripts/dbt-compose.sh run --rm dbt debug
+```
+
+`--version` vérifie l'installation ; `debug` teste aussi la connexion Google
+et lance un petit job BigQuery. Vérifier les permissions du compte de service
+et les limites Sandbox avant de l'exécuter. Ne pas activer la facturation.
+Si le dataset cible n'existe pas, le créer dans la région configurée avec les
+droits appropriés avant de construire des modèles ; aucune ressource BigQuery
+n'est créée par ce dépôt à l'installation.
+
+Les modèles seront matérialisés en vues par défaut. Le Sandbox interdit
+notamment les opérations DML comme `MERGE` et `DELETE` : la compatibilité
+des matérialisations et de leur SQL généré devra être vérifiée avant usage.
+Les dossiers générés `dbt/target`, `dbt/logs` et `dbt/dbt_packages` ne sont
+pas à commiter.
 
 ## Tests et intégration continue
 
