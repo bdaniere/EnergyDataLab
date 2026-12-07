@@ -81,7 +81,7 @@ class IncrementalTest(Eco2mixFixtures):
         previous 30 complete UTC days without including the current day.
         """
 
-        before = datetime.now(UTC)
+        before = self.today
         with patch.dict(_ENVIRONMENT.globals, {"now_utc": lambda: before}):
             records, _ = self.records_and_state(self.read(before, fixed_window=False))
         midnight = before.replace(hour=0, minute=0, second=0, microsecond=0)
