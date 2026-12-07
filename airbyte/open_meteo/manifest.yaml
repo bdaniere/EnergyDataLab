@@ -1,0 +1,98 @@
+version: 7.28.2
+type: DeclarativeSource
+
+check:
+  type: CheckStream
+  stream_names:
+    - open_meteo_lyon_raw
+
+streams:
+  - type: DeclarativeStream
+    name: open_meteo_lyon_raw
+    retriever:
+      type: SimpleRetriever
+      requester:
+        type: HttpRequester
+        url_base: https://archive-api.open-meteo.com/
+        path: v1/archive
+        http_method: GET
+        request_parameters:
+          latitude: "45.7640"
+          longitude: "4.8357"
+          start_date: "{{ (str_to_datetime(stream_slice['window_end']) - duration('P30D')).strftime('%Y-%m-%d') }}"
+          end_date: "{{ (str_to_datetime(stream_slice['window_end']) - duration('P1D')).strftime('%Y-%m-%d') }}"
+          hourly: temperature_2m,wind_speed_10m,shortwave_radiation
+          timezone: UTC
+      partition_router:
+        type: ListPartitionRouter
+        cursor_field: window_end
+        # Freeze the UTC date for the entire snapshot.
+        values: "{{ [now_utc().strftime('%Y-%m-%d')] }}"
+      record_selector:
+        type: RecordSelector
+        extractor:
+          type: DpathExtractor
+          field_path: []
+    transformations:
+      - type: AddFields
+        fields:
+          - path: [requested_start_date]
+            value: "{{ (str_to_datetime(stream_slice['window_end']) - duration('P30D')).strftime('%Y-%m-%d') }}"
+          - path: [requested_end_date]
+            value: "{{ (str_to_datetime(stream_slice['window_end']) - duration('P1D')).strftime('%Y-%m-%d') }}"
+    schema_loader:
+      type: InlineSchemaLoader
+      schema:
+        $schema: http://json-schema.org/draft-07/schema#
+        type: object
+        additionalProperties: true
+        properties:
+          latitude:
+            type: [number, "null"]
+          longitude:
+            type: [number, "null"]
+          elevation:
+            type: [number, "null"]
+          utc_offset_seconds:
+            type: [integer, "null"]
+          timezone:
+            type: [string, "null"]
+          timezone_abbreviation:
+            type: [string, "null"]
+          generationtime_ms:
+            type: [number, "null"]
+          requested_start_date:
+            type: string
+          requested_end_date:
+            type: string
+          hourly_units:
+            type: object
+            additionalProperties: true
+          hourly:
+            type: object
+            additionalProperties: true
+            properties:
+              time:
+                type: array
+                items:
+                  type: string
+              temperature_2m:
+                type: array
+                items:
+                  type: [number, "null"]
+              wind_speed_10m:
+                type: array
+                items:
+                  type: [number, "null"]
+              shortwave_radiation:
+                type: array
+                items:
+                  type: [number, "null"]
+
+spec:
+  type: Spec
+  connection_specification:
+    $schema: http://json-schema.org/draft-07/schema#
+    type: object
+    properties: {}
+    additionalProperties: true
